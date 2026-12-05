@@ -1000,7 +1000,11 @@ _LSTransportRemoveClientHash(_LSTransport *transport, _LSTransportClient *client
      */
     int ret = g_hash_table_foreach_remove(transport->clients, _LSTransportClientHashRemoveFunc, client);
 
-    LS_ASSERT(ret == 1 || ret == 0);
+    /* 0: the client provides no service. 2: it was connected for a proxied
+     * call, and _LSTransportHandleQueryProxyNameReply filed it under
+     * "origin:service" as well as its service name, with a reference for
+     * each; the table's value destructor has dropped both. */
+    LS_ASSERT(ret >= 0 && ret <= 2);
 }
 
 /**
