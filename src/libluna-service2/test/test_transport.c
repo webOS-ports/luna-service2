@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <stdlib.h>
+#include <string.h>
 #include <glib.h>
 #include "transport.h"
 #include "transport_priv.h" /* LSTransport */
@@ -1006,6 +1007,37 @@ test_LSTransportSendClient()
     sendfd_success = true;
 }
 
+/* A client reached through a proxied call is filed in transport->clients
+ * twice, under the proxy name and under its service name, with a reference
+ * for each. Removing it must drop both entries and both references. */
+bool _LSTransportAddClientHash(_LSTransport *transport, _LSTransportClient *client, const char *client_name);
+void _LSTransportRemoveClientHash(_LSTransport *transport, _LSTransportClient *client);
+
+static void
+test_LSTransportRemoveClientHashTwoNames(void)
+{
+    _LSTransport transport;
+    memset(&transport, 0, sizeof(transport));
+    transport.clients = g_hash_table_new_full(g_str_hash, g_str_equal,
+        (GDestroyNotify)g_free, (GDestroyNotify)_LSTransportClientUnref);
+
+    _LSTransportClient *client = g_new0(_LSTransportClient, 1);
+    client->ref = 1;
+
+    g_assert(_LSTransportAddClientHash(&transport, client, "com.example.caller:com.example.service"));
+    g_assert(_LSTransportAddClientHash(&transport, client, "com.example.service"));
+    g_assert_cmpint(client->ref, ==, 3);
+    g_assert_cmpuint(g_hash_table_size(transport.clients), ==, 2);
+
+    _LSTransportRemoveClientHash(&transport, client);
+
+    g_assert_cmpuint(g_hash_table_size(transport.clients), ==, 0);
+    g_assert_cmpint(client->ref, ==, 1);
+
+    g_hash_table_destroy(transport.clients);
+    g_free(client);
+}
+
 /* Test suite **************************************************************/
 
 int
@@ -1020,6 +1052,7 @@ main(int argc, char *argv[])
     g_test_add_func("/luna-service2/LSTransportCancelMethodCall", test_LSTransportCancelMethodCall);
     g_test_add_func("/luna-service2/LSTransportSendQueryServiceStatus", test_LSTransportSendQueryServiceStatus);
     g_test_add_func("/luna-service2/LSTransportSendClient", test_LSTransportSendClient);
+    g_test_add_func("/luna-service2/LSTransportRemoveClientHashTwoNames", test_LSTransportRemoveClientHashTwoNames);
 
     return g_test_run();
 }
